@@ -14,7 +14,8 @@ import CoreData
 /// by the entity's attribute named `id`. The copy with the lowest `uuid` survives, so every device
 /// keeps the same copy. Its attributes and to-one relationships come from the winner: the copy with
 /// the newest `lastUserEditDate`, equal dates resolving to the lowest `uuid`. A copy with no
-/// `lastUserEditDate` never wins, and when no copy has one the survivor keeps its own. The to-many
+/// `lastUserEditDate` never wins, and when no copy has one the survivor keeps its own. A to-one
+/// destination the survivor gives up is deleted when the relationship cascades. The to-many
 /// destinations of every copy move to the survivor, whatever the dates. List conforming types in
 /// `PersistenceController`'s `syncedManagedObjects:` to have their duplicates merged.
 public protocol SyncedManagedObject: NSManagedObject, SendableMetatype {
