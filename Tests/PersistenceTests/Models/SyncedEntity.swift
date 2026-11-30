@@ -17,4 +17,6 @@ final class SyncedEntity: NSManagedObject, SyncedManagedObject {
     @NSManaged var children: Set<ChildEntity>
     @NSManaged var attachment: AttachmentEntity?
     @NSManaged var tag: TagEntity?
+    @NSManaged var group: GroupEntity?
+    @NSManaged var labels: Set<LabelEntity>
 }

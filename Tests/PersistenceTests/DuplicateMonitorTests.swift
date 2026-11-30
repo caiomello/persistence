@@ -253,6 +253,58 @@ extension DuplicateMonitorTests {
 
         #expect(try await snapshots(of: "1").map(\.childIDs) == [["loser", "survivor"]])
     }
+
+    @Test func whenCopiesShareACascadingGroup_shouldKeepTheGroup() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), groupID: "shared"),
+                CopySeed(uuid: try uuid(2), groupID: "shared")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "GroupEntity", id: "shared") == 1)
+    }
+
+    @Test func whenCopiesShareACascadingGroup_shouldKeepTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), groupID: "shared"),
+                CopySeed(uuid: try uuid(2), groupID: "shared")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.uuid) == [try uuid(1)])
+    }
+
+    @Test func whenWinnersGroupReplacesTheSurvivors_shouldKeepThePreviousGroup() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), groupID: "survivor"),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), groupID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "GroupEntity", id: "survivor") == 1)
+    }
+
+    @Test func whenLoserHasCascadingLabels_shouldMoveEveryLabelToTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), labelIDs: ["survivor"]),
+                CopySeed(uuid: try uuid(2), labelIDs: ["loser"])
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.labelIDs) == [["loser", "survivor"]])
+    }
 }
 
 // MARK: - Untouched
@@ -298,6 +350,8 @@ extension DuplicateMonitorTests {
         let tagID: String?
         let attachmentID: String?
         let childIDs: [String]
+        let groupID: String?
+        let labelIDs: [String]
     }
 
     private struct CopySeed: Sendable {
@@ -307,6 +361,8 @@ extension DuplicateMonitorTests {
         var tagID: String?
         var attachmentID: String?
         var childIDs: [String] = []
+        var groupID: String?
+        var labelIDs: [String] = []
     }
 
     private func uuid(_ value: Int) throws -> UUID {
@@ -319,6 +375,8 @@ extension DuplicateMonitorTests {
 
     private func insert(_ seeds: [CopySeed], id: String) async throws {
         try await controller.performInBackground { context in
+            var groupsByID: [String: GroupEntity] = [:]
+
             for seed in seeds {
                 let copy = SyncedEntity(context: context)
                 copy.id = id
@@ -342,6 +400,19 @@ extension DuplicateMonitorTests {
                     let child = ChildEntity(context: context)
                     child.id = childID
                     child.parent = copy
+                }
+
+                if let groupID = seed.groupID {
+                    let group = groupsByID[groupID] ?? GroupEntity(context: context)
+                    group.id = groupID
+                    groupsByID[groupID] = group
+                    copy.group = group
+                }
+
+                for labelID in seed.labelIDs {
+                    let label = LabelEntity(context: context)
+                    label.id = labelID
+                    copy.labels.insert(label)
                 }
             }
 
@@ -390,7 +461,9 @@ extension DuplicateMonitorTests {
                     lastUserEditDate: copy.lastUserEditDate,
                     tagID: copy.tag?.id,
                     attachmentID: copy.attachment?.id,
-                    childIDs: copy.children.map(\.id).sorted()
+                    childIDs: copy.children.map(\.id).sorted(),
+                    groupID: copy.group?.id,
+                    labelIDs: copy.labels.map(\.id).sorted()
                 )
             }
         }

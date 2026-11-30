@@ -69,8 +69,10 @@ extension DuplicateMonitor {
     /// `lastUserEditDate`, equal dates resolving to the lowest `uuid`, or the survivor when no copy
     /// has one. When the winner is not the survivor, every attribute except `uuid` and every to-one
     /// relationship, nil included, is copied from the winner onto the survivor, and a to-one
-    /// destination this replaces is deleted when the relationship's delete rule is cascade. Every
-    /// other copy's to-many destinations then move to the survivor, before that copy is deleted.
+    /// destination this replaces is deleted when the relationship cascades and its inverse is to-one.
+    /// Every other copy then hands its to-many destinations to the survivor and is unlinked from every
+    /// to-one destination it shares through a to-many inverse, so deleting it reaches only what it
+    /// owned alone.
     private func mergeDuplicates<T: SyncedManagedObject>(of managedObjectType: T.Type, in context: NSManagedObjectContext) throws {
         let copiesByID = Dictionary(grouping: try duplicates(of: managedObjectType, in: context), by: \.id)
 
@@ -105,7 +107,7 @@ extension DuplicateMonitor {
             }
 
             for loser in losers {
-                moveToManyDestinations(of: loser, to: survivor)
+                detach(loser, movingToManyDestinationsTo: survivor)
             }
 
             for loser in losers {
@@ -129,17 +131,26 @@ extension DuplicateMonitor {
 
             survivor.setValue(destination, forKey: relationshipName)
 
-            if let previousDestination, previousDestination !== destination, relationship.deleteRule == .cascadeDeleteRule {
+            if let previousDestination,
+               previousDestination !== destination,
+               relationship.deleteRule == .cascadeDeleteRule,
+               relationship.inverseRelationship?.isToMany == false {
                 context.delete(previousDestination)
             }
         }
     }
 
-    private func moveToManyDestinations(of loser: NSManagedObject, to survivor: NSManagedObject) {
-        for (relationshipName, relationship) in survivor.entity.relationshipsByName where relationship.isToMany {
-            let destinations = loser.mutableSetValue(forKey: relationshipName).allObjects
+    private func detach(_ loser: NSManagedObject, movingToManyDestinationsTo survivor: NSManagedObject) {
+        for (relationshipName, relationship) in loser.entity.relationshipsByName {
+            if relationship.isToMany {
+                let loserDestinations = loser.mutableSetValue(forKey: relationshipName)
+                let destinations = loserDestinations.allObjects
 
-            survivor.mutableSetValue(forKey: relationshipName).addObjects(from: destinations)
+                survivor.mutableSetValue(forKey: relationshipName).addObjects(from: destinations)
+                loserDestinations.removeAllObjects()
+            } else if relationship.inverseRelationship?.isToMany ?? true {
+                loser.setValue(nil, forKey: relationshipName)
+            }
         }
     }
 

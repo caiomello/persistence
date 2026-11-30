@@ -183,12 +183,66 @@ enum TestModel {
         syncedTag.inverseRelationship = tagEntities
         tagEntities.inverseRelationship = syncedTag
 
-        synced.properties += [syncedChildren, syncedAttachment, syncedTag]
+        let group = NSEntityDescription()
+        group.name = "GroupEntity"
+        group.managedObjectClassName = "GroupEntity"
+
+        let groupID = NSAttributeDescription()
+        groupID.name = "id"
+        groupID.attributeType = .stringAttributeType
+        groupID.isOptional = false
+
+        let syncedGroup = NSRelationshipDescription()
+        syncedGroup.name = "group"
+        syncedGroup.destinationEntity = group
+        syncedGroup.minCount = 0
+        syncedGroup.maxCount = 1
+        syncedGroup.deleteRule = .cascadeDeleteRule
+
+        let groupEntities = NSRelationshipDescription()
+        groupEntities.name = "entities"
+        groupEntities.destinationEntity = synced
+        groupEntities.minCount = 0
+        groupEntities.maxCount = 0
+        groupEntities.deleteRule = .cascadeDeleteRule
+
+        syncedGroup.inverseRelationship = groupEntities
+        groupEntities.inverseRelationship = syncedGroup
+
+        let label = NSEntityDescription()
+        label.name = "LabelEntity"
+        label.managedObjectClassName = "LabelEntity"
+
+        let labelID = NSAttributeDescription()
+        labelID.name = "id"
+        labelID.attributeType = .stringAttributeType
+        labelID.isOptional = false
+
+        let syncedLabels = NSRelationshipDescription()
+        syncedLabels.name = "labels"
+        syncedLabels.destinationEntity = label
+        syncedLabels.minCount = 0
+        syncedLabels.maxCount = 0
+        syncedLabels.deleteRule = .cascadeDeleteRule
+
+        let labelEntities = NSRelationshipDescription()
+        labelEntities.name = "entities"
+        labelEntities.destinationEntity = synced
+        labelEntities.minCount = 0
+        labelEntities.maxCount = 0
+        labelEntities.deleteRule = .nullifyDeleteRule
+
+        syncedLabels.inverseRelationship = labelEntities
+        labelEntities.inverseRelationship = syncedLabels
+
+        synced.properties += [syncedChildren, syncedAttachment, syncedTag, syncedGroup, syncedLabels]
         child.properties = [childID, childParent]
         attachment.properties = [attachmentID, attachmentOwner]
         tag.properties = [tagID, tagEntities]
+        group.properties = [groupID, groupEntities]
+        label.properties = [labelID, labelEntities]
 
-        let entities = [entity, other, synced, unlisted, child, attachment, tag]
+        let entities = [entity, other, synced, unlisted, child, attachment, tag, group, label]
 
         let model = NSManagedObjectModel()
         model.entities = entities
