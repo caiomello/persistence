@@ -71,19 +71,18 @@ enum TestModel {
         syncedUUID.attributeType = .UUIDAttributeType
         syncedUUID.isOptional = true
 
-        let mergedUUIDs = NSAttributeDescription()
-        mergedUUIDs.name = "mergedUUIDs"
-        mergedUUIDs.attributeType = .stringAttributeType
-        mergedUUIDs.isOptional = false
-        mergedUUIDs.defaultValue = ""
+        let syncedLastUserEditDate = NSAttributeDescription()
+        syncedLastUserEditDate.name = "lastUserEditDate"
+        syncedLastUserEditDate.attributeType = .dateAttributeType
+        syncedLastUserEditDate.isOptional = true
 
-        let copiesWhenMerged = NSAttributeDescription()
-        copiesWhenMerged.name = "copiesWhenMerged"
-        copiesWhenMerged.attributeType = .integer64AttributeType
-        copiesWhenMerged.isOptional = false
-        copiesWhenMerged.defaultValue = 0
+        let syncedTitle = NSAttributeDescription()
+        syncedTitle.name = "title"
+        syncedTitle.attributeType = .stringAttributeType
+        syncedTitle.isOptional = false
+        syncedTitle.defaultValue = ""
 
-        synced.properties = [syncedID, syncedUUID, mergedUUIDs, copiesWhenMerged]
+        synced.properties = [syncedID, syncedUUID, syncedLastUserEditDate, syncedTitle]
 
         let unlisted = NSEntityDescription()
         unlisted.name = "UnlistedSyncedEntity"
@@ -99,7 +98,12 @@ enum TestModel {
         unlistedUUID.attributeType = .UUIDAttributeType
         unlistedUUID.isOptional = true
 
-        unlisted.properties = [unlistedID, unlistedUUID]
+        let unlistedLastUserEditDate = NSAttributeDescription()
+        unlistedLastUserEditDate.name = "lastUserEditDate"
+        unlistedLastUserEditDate.attributeType = .dateAttributeType
+        unlistedLastUserEditDate.isOptional = true
+
+        unlisted.properties = [unlistedID, unlistedUUID, unlistedLastUserEditDate]
 
         let entities = [entity, other, synced, unlisted]
 

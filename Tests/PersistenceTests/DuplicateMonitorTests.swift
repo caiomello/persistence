@@ -31,30 +31,6 @@ extension DuplicateMonitorTests {
 
         #expect(try await snapshots(of: "1").map(\.uuid) == [uuids.min()])
     }
-
-    @Test("The survivor's merge receives the losers in uuid order")
-    func mergeReceivesTheLosersInUUIDOrder() async throws {
-        let first = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
-        let second = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000002"))
-        let third = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000003"))
-
-        try await insertCopies(of: SyncedEntity.self, id: "1", uuids: [third, first, second])
-        try await waitForMerge(of: "1")
-
-        let survivor = try #require(try await snapshots(of: "1").first)
-
-        #expect(survivor.mergedUUIDs == [second, third])
-    }
-
-    @Test("The survivors are handed over after the losers are deleted")
-    func didMergeDuplicatesSeesOnlyTheSurvivor() async throws {
-        try await insertCopies(of: SyncedEntity.self, id: "1", uuids: [UUID(), UUID(), UUID()])
-        try await waitForMerge(of: "1")
-
-        let survivor = try #require(try await snapshots(of: "1").first)
-
-        #expect(survivor.copiesWhenMerged == 1, "didMergeDuplicates(_:in:) still saw a loser, or never received the survivor.")
-    }
 }
 
 // MARK: - Untouched
@@ -78,8 +54,6 @@ extension DuplicateMonitorTests {
         let unique = try await snapshots(of: "unique")
 
         #expect(unique.count == 1)
-        #expect(unique.first?.mergedUUIDs == [])
-        #expect(unique.first?.copiesWhenMerged == 0)
     }
 
     @Test("A type not listed in syncedManagedObjects is left untouched")
@@ -97,8 +71,6 @@ extension DuplicateMonitorTests {
 extension DuplicateMonitorTests {
     private struct CopySnapshot: Sendable {
         let uuid: UUID?
-        let mergedUUIDs: [UUID]
-        let copiesWhenMerged: Int64
     }
 
     private func insertCopies<T: SyncedManagedObject>(of managedObjectType: T.Type, id: String, uuids: [UUID?]) async throws {
@@ -128,11 +100,7 @@ extension DuplicateMonitorTests {
             request.predicate = NSPredicate(format: "id == %@", id)
 
             return try context.fetch(request).map { copy in
-                CopySnapshot(
-                    uuid: copy.uuid,
-                    mergedUUIDs: copy.mergedUUIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) },
-                    copiesWhenMerged: copy.copiesWhenMerged
-                )
+                CopySnapshot(uuid: copy.uuid)
             }
         }
     }

@@ -62,12 +62,17 @@ extension DuplicateMonitor {
         }
     }
 
-    /// Keeps the copy with the lowest `uuid` for each repeated id, merges the others into it in
-    /// `uuid` order, deletes them, calls `didMergeDuplicates(_:in:)`, and saves.
+    /// Merges each group of copies sharing an `id` into the copy with the lowest `uuid`, the
+    /// survivor, deletes the other copies, and saves.
+    ///
+    /// A group in which any copy has no `uuid` is skipped. The winner is the copy with the newest
+    /// `lastUserEditDate`, equal dates resolving to the lowest `uuid`, or the survivor when no copy
+    /// has one. When the winner is not the survivor, every attribute except `uuid` and every to-one
+    /// relationship, nil included, is copied from the winner onto the survivor, and a to-one
+    /// destination this replaces is deleted when the relationship's delete rule is cascade. Every
+    /// other copy's to-many destinations then move to the survivor, before that copy is deleted.
     private func mergeDuplicates<T: SyncedManagedObject>(of managedObjectType: T.Type, in context: NSManagedObjectContext) throws {
         let copiesByID = Dictionary(grouping: try duplicates(of: managedObjectType, in: context), by: \.id)
-
-        var survivors: [T] = []
 
         for copies in copiesByID.values {
             let copiesWithUUID = copies.compactMap { copy in copy.uuid.map { (uuid: $0, copy: copy) } }
@@ -80,26 +85,62 @@ extension DuplicateMonitor {
 
             let losers = copiesInUUIDOrder.dropFirst()
 
+            let winner = copiesWithUUID
+                .compactMap { entry in
+                    entry.copy.lastUserEditDate.map { lastUserEditDate in
+                        (uuid: entry.uuid, copy: entry.copy, lastUserEditDate: lastUserEditDate)
+                    }
+                }
+                .min { lhs, rhs in
+                    if lhs.lastUserEditDate != rhs.lastUserEditDate {
+                        return lhs.lastUserEditDate > rhs.lastUserEditDate
+                    }
+
+                    return lhs.uuid < rhs.uuid
+                }?
+                .copy ?? survivor
+
+            if winner !== survivor {
+                copyState(of: winner, onto: survivor, in: context)
+            }
+
             for loser in losers {
-                survivor.merge(loser)
+                moveToManyDestinations(of: loser, to: survivor)
             }
 
             for loser in losers {
                 context.delete(loser)
             }
-
-            survivors.append(survivor)
         }
 
         context.processPendingChanges()
 
-        do {
-            try T.didMergeDuplicates(survivors, in: context)
-        } catch {
-            logger.error("Failed to finish merging duplicates of \(managedObjectType): \(error)")
+        try context.saveIfNeeded()
+    }
+
+    private func copyState(of winner: NSManagedObject, onto survivor: NSManagedObject, in context: NSManagedObjectContext) {
+        for attributeName in survivor.entity.attributesByName.keys where attributeName != "uuid" {
+            survivor.setValue(winner.value(forKey: attributeName), forKey: attributeName)
         }
 
-        try context.saveIfNeeded()
+        for (relationshipName, relationship) in survivor.entity.relationshipsByName where relationship.isToMany == false {
+            let previousDestination = survivor.value(forKey: relationshipName) as? NSManagedObject
+            let destination = winner.value(forKey: relationshipName) as? NSManagedObject
+
+            survivor.setValue(destination, forKey: relationshipName)
+
+            if let previousDestination, previousDestination !== destination, relationship.deleteRule == .cascadeDeleteRule {
+                context.delete(previousDestination)
+            }
+        }
+    }
+
+    private func moveToManyDestinations(of loser: NSManagedObject, to survivor: NSManagedObject) {
+        for (relationshipName, relationship) in survivor.entity.relationshipsByName where relationship.isToMany {
+            let destinations = loser.mutableSetValue(forKey: relationshipName).allObjects
+
+            survivor.mutableSetValue(forKey: relationshipName).addObjects(from: destinations)
+        }
     }
 
     /// Every row whose `id` appears more than once, found with a grouped fetch so unique rows are
