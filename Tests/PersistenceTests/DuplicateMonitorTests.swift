@@ -240,6 +240,19 @@ extension DuplicateMonitorTests {
 
         #expect(try await snapshots(of: "1").map(\.childIDs) == [["second-a", "second-b", "survivor", "third"]])
     }
+
+    @Test func whenLoserIsNewest_whenBothCopiesHaveChildren_shouldKeepEveryChildOnTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), childIDs: ["survivor"]),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), childIDs: ["loser"])
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.childIDs) == [["loser", "survivor"]])
+    }
 }
 
 // MARK: - Untouched
