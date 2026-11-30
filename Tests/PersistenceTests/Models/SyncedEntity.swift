@@ -14,4 +14,7 @@ final class SyncedEntity: NSManagedObject, SyncedManagedObject {
     @NSManaged var uuid: UUID?
     @NSManaged var lastUserEditDate: Date?
     @NSManaged var title: String
+    @NSManaged var children: Set<ChildEntity>
+    @NSManaged var attachment: AttachmentEntity?
+    @NSManaged var tag: TagEntity?
 }
