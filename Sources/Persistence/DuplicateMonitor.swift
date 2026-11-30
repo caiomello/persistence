@@ -71,8 +71,8 @@ extension DuplicateMonitor {
     /// relationship, nil included, is copied from the winner onto the survivor, and a to-one
     /// destination this replaces is deleted when the relationship cascades and its inverse is to-one.
     /// Every other copy then moves its to-many destinations to the survivor and is unlinked from every
-    /// to-one destination it shares through a to-many inverse, so deleting it reaches only what it
-    /// owned alone.
+    /// to-one destination it shares through a to-many inverse or reaches through a relationship with
+    /// no inverse, so deleting it reaches only what it owned alone.
     private func mergeDuplicates<T: SyncedManagedObject>(of managedObjectType: T.Type, in context: NSManagedObjectContext) throws {
         let copiesByID = Dictionary(grouping: try duplicates(of: managedObjectType, in: context), by: \.id)
 
