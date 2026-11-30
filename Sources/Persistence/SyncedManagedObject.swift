@@ -16,8 +16,9 @@ import CoreData
 /// the newest `lastUserEditDate`, equal dates resolving to the lowest `uuid`. A copy with no
 /// `lastUserEditDate` never wins, and when no copy has one the survivor keeps its own. A to-one
 /// destination the survivor gives up is deleted when the relationship cascades. The to-many
-/// destinations of every copy move to the survivor, whatever the dates. List conforming types in
-/// `PersistenceController`'s `syncedManagedObjects:` to have their duplicates merged.
+/// destinations of every copy move to the survivor, whatever the dates, except across a cascading
+/// many-to-many relationship, whose destinations are deleted with the other copies. List conforming
+/// types in `PersistenceController`'s `syncedManagedObjects:` to have their duplicates merged.
 public protocol SyncedManagedObject: NSManagedObject, SendableMetatype {
     associatedtype Identifier: Hashable
 
