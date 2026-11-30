@@ -186,6 +186,19 @@ extension DuplicateMonitorTests {
         #expect(try await countRows(ofEntityNamed: "AttachmentEntity", id: "survivor") == 0)
     }
 
+    @Test func whenWinnerHasAnAttachment_shouldMoveItToTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), attachmentID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.attachmentID) == ["loser"])
+    }
+
     @Test func whenWinnersTagReplacesTheSurvivors_shouldKeepThePreviousTag() async throws {
         try await insert(
             [
@@ -255,6 +268,7 @@ extension DuplicateMonitorTests {
         let title: String
         let lastUserEditDate: Date?
         let tagID: String?
+        let attachmentID: String?
         let childIDs: [String]
     }
 
@@ -347,6 +361,7 @@ extension DuplicateMonitorTests {
                     title: copy.title,
                     lastUserEditDate: copy.lastUserEditDate,
                     tagID: copy.tag?.id,
+                    attachmentID: copy.attachment?.id,
                     childIDs: copy.children.map(\.id).sorted()
                 )
             }
