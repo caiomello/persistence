@@ -91,12 +91,12 @@ extension DuplicateMonitor {
                         (uuid: entry.uuid, copy: entry.copy, lastUserEditDate: lastUserEditDate)
                     }
                 }
-                .min { lhs, rhs in
-                    if lhs.lastUserEditDate != rhs.lastUserEditDate {
-                        return lhs.lastUserEditDate > rhs.lastUserEditDate
+                .min { candidate, other in
+                    if candidate.lastUserEditDate != other.lastUserEditDate {
+                        return candidate.lastUserEditDate > other.lastUserEditDate
                     }
 
-                    return lhs.uuid < rhs.uuid
+                    return candidate.uuid < other.uuid
                 }?
                 .copy ?? survivor
 
