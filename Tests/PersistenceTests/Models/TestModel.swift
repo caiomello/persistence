@@ -71,19 +71,18 @@ enum TestModel {
         syncedUUID.attributeType = .UUIDAttributeType
         syncedUUID.isOptional = true
 
-        let mergedUUIDs = NSAttributeDescription()
-        mergedUUIDs.name = "mergedUUIDs"
-        mergedUUIDs.attributeType = .stringAttributeType
-        mergedUUIDs.isOptional = false
-        mergedUUIDs.defaultValue = ""
+        let syncedLastUserEditDate = NSAttributeDescription()
+        syncedLastUserEditDate.name = "lastUserEditDate"
+        syncedLastUserEditDate.attributeType = .dateAttributeType
+        syncedLastUserEditDate.isOptional = true
 
-        let copiesWhenMerged = NSAttributeDescription()
-        copiesWhenMerged.name = "copiesWhenMerged"
-        copiesWhenMerged.attributeType = .integer64AttributeType
-        copiesWhenMerged.isOptional = false
-        copiesWhenMerged.defaultValue = 0
+        let syncedTitle = NSAttributeDescription()
+        syncedTitle.name = "title"
+        syncedTitle.attributeType = .stringAttributeType
+        syncedTitle.isOptional = false
+        syncedTitle.defaultValue = ""
 
-        synced.properties = [syncedID, syncedUUID, mergedUUIDs, copiesWhenMerged]
+        synced.properties = [syncedID, syncedUUID, syncedLastUserEditDate, syncedTitle]
 
         let unlisted = NSEntityDescription()
         unlisted.name = "UnlistedSyncedEntity"
@@ -99,9 +98,151 @@ enum TestModel {
         unlistedUUID.attributeType = .UUIDAttributeType
         unlistedUUID.isOptional = true
 
-        unlisted.properties = [unlistedID, unlistedUUID]
+        let unlistedLastUserEditDate = NSAttributeDescription()
+        unlistedLastUserEditDate.name = "lastUserEditDate"
+        unlistedLastUserEditDate.attributeType = .dateAttributeType
+        unlistedLastUserEditDate.isOptional = true
 
-        let entities = [entity, other, synced, unlisted]
+        unlisted.properties = [unlistedID, unlistedUUID, unlistedLastUserEditDate]
+
+        let child = NSEntityDescription()
+        child.name = "ChildEntity"
+        child.managedObjectClassName = "ChildEntity"
+
+        let childID = NSAttributeDescription()
+        childID.name = "id"
+        childID.attributeType = .stringAttributeType
+        childID.isOptional = false
+
+        let attachment = NSEntityDescription()
+        attachment.name = "AttachmentEntity"
+        attachment.managedObjectClassName = "AttachmentEntity"
+
+        let attachmentID = NSAttributeDescription()
+        attachmentID.name = "id"
+        attachmentID.attributeType = .stringAttributeType
+        attachmentID.isOptional = false
+
+        let tag = NSEntityDescription()
+        tag.name = "TagEntity"
+        tag.managedObjectClassName = "TagEntity"
+
+        let tagID = NSAttributeDescription()
+        tagID.name = "id"
+        tagID.attributeType = .stringAttributeType
+        tagID.isOptional = false
+
+        let syncedChildren = NSRelationshipDescription()
+        syncedChildren.name = "children"
+        syncedChildren.destinationEntity = child
+        syncedChildren.minCount = 0
+        syncedChildren.maxCount = 0
+        syncedChildren.deleteRule = .cascadeDeleteRule
+
+        let childParent = NSRelationshipDescription()
+        childParent.name = "parent"
+        childParent.destinationEntity = synced
+        childParent.minCount = 0
+        childParent.maxCount = 1
+        childParent.deleteRule = .nullifyDeleteRule
+
+        syncedChildren.inverseRelationship = childParent
+        childParent.inverseRelationship = syncedChildren
+
+        let syncedAttachment = NSRelationshipDescription()
+        syncedAttachment.name = "attachment"
+        syncedAttachment.destinationEntity = attachment
+        syncedAttachment.minCount = 0
+        syncedAttachment.maxCount = 1
+        syncedAttachment.deleteRule = .cascadeDeleteRule
+
+        let attachmentOwner = NSRelationshipDescription()
+        attachmentOwner.name = "owner"
+        attachmentOwner.destinationEntity = synced
+        attachmentOwner.minCount = 0
+        attachmentOwner.maxCount = 1
+        attachmentOwner.deleteRule = .nullifyDeleteRule
+
+        syncedAttachment.inverseRelationship = attachmentOwner
+        attachmentOwner.inverseRelationship = syncedAttachment
+
+        let syncedTag = NSRelationshipDescription()
+        syncedTag.name = "tag"
+        syncedTag.destinationEntity = tag
+        syncedTag.minCount = 0
+        syncedTag.maxCount = 1
+        syncedTag.deleteRule = .nullifyDeleteRule
+
+        let tagEntities = NSRelationshipDescription()
+        tagEntities.name = "entities"
+        tagEntities.destinationEntity = synced
+        tagEntities.minCount = 0
+        tagEntities.maxCount = 0
+        tagEntities.deleteRule = .nullifyDeleteRule
+
+        syncedTag.inverseRelationship = tagEntities
+        tagEntities.inverseRelationship = syncedTag
+
+        let group = NSEntityDescription()
+        group.name = "GroupEntity"
+        group.managedObjectClassName = "GroupEntity"
+
+        let groupID = NSAttributeDescription()
+        groupID.name = "id"
+        groupID.attributeType = .stringAttributeType
+        groupID.isOptional = false
+
+        let syncedGroup = NSRelationshipDescription()
+        syncedGroup.name = "group"
+        syncedGroup.destinationEntity = group
+        syncedGroup.minCount = 0
+        syncedGroup.maxCount = 1
+        syncedGroup.deleteRule = .cascadeDeleteRule
+
+        let groupEntities = NSRelationshipDescription()
+        groupEntities.name = "entities"
+        groupEntities.destinationEntity = synced
+        groupEntities.minCount = 0
+        groupEntities.maxCount = 0
+        groupEntities.deleteRule = .cascadeDeleteRule
+
+        syncedGroup.inverseRelationship = groupEntities
+        groupEntities.inverseRelationship = syncedGroup
+
+        let label = NSEntityDescription()
+        label.name = "LabelEntity"
+        label.managedObjectClassName = "LabelEntity"
+
+        let labelID = NSAttributeDescription()
+        labelID.name = "id"
+        labelID.attributeType = .stringAttributeType
+        labelID.isOptional = false
+
+        let syncedLabels = NSRelationshipDescription()
+        syncedLabels.name = "labels"
+        syncedLabels.destinationEntity = label
+        syncedLabels.minCount = 0
+        syncedLabels.maxCount = 0
+        syncedLabels.deleteRule = .cascadeDeleteRule
+
+        let labelEntities = NSRelationshipDescription()
+        labelEntities.name = "entities"
+        labelEntities.destinationEntity = synced
+        labelEntities.minCount = 0
+        labelEntities.maxCount = 0
+        labelEntities.deleteRule = .nullifyDeleteRule
+
+        syncedLabels.inverseRelationship = labelEntities
+        labelEntities.inverseRelationship = syncedLabels
+
+        synced.properties += [syncedChildren, syncedAttachment, syncedTag, syncedGroup, syncedLabels]
+        child.properties = [childID, childParent]
+        attachment.properties = [attachmentID, attachmentOwner]
+        tag.properties = [tagID, tagEntities]
+        group.properties = [groupID, groupEntities]
+        label.properties = [labelID, labelEntities]
+
+        let entities = [entity, other, synced, unlisted, child, attachment, tag, group, label]
 
         let model = NSManagedObjectModel()
         model.entities = entities

@@ -31,29 +31,279 @@ extension DuplicateMonitorTests {
 
         #expect(try await snapshots(of: "1").map(\.uuid) == [uuids.min()])
     }
+}
 
-    @Test("The survivor's merge receives the losers in uuid order")
-    func mergeReceivesTheLosersInUUIDOrder() async throws {
-        let first = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000001"))
-        let second = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000002"))
-        let third = try #require(UUID(uuidString: "00000000-0000-0000-0000-000000000003"))
+// MARK: - Winner
 
-        try await insertCopies(of: SyncedEntity.self, id: "1", uuids: [third, first, second])
+extension DuplicateMonitorTests {
+    @Test func whenLoserIsNewest_shouldCopyItsTitleOntoTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), title: "survivor", lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), title: "loser", lastUserEditDate: date(2))
+            ],
+            id: "1"
+        )
         try await waitForMerge(of: "1")
 
-        let survivor = try #require(try await snapshots(of: "1").first)
-
-        #expect(survivor.mergedUUIDs == [second, third])
+        #expect(try await snapshots(of: "1").map(\.title) == ["loser"])
     }
 
-    @Test("The survivors are handed over after the losers are deleted")
-    func didMergeDuplicatesSeesOnlyTheSurvivor() async throws {
-        try await insertCopies(of: SyncedEntity.self, id: "1", uuids: [UUID(), UUID(), UUID()])
+    @Test func whenLoserIsNewest_shouldKeepTheSurvivorsUUID() async throws {
+        let survivorUUID = try uuid(1)
+
+        try await insert(
+            [
+                CopySeed(uuid: survivorUUID, lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2))
+            ],
+            id: "1"
+        )
         try await waitForMerge(of: "1")
 
-        let survivor = try #require(try await snapshots(of: "1").first)
+        #expect(try await snapshots(of: "1").map(\.uuid) == [survivorUUID])
+    }
 
-        #expect(survivor.copiesWhenMerged == 1, "didMergeDuplicates(_:in:) still saw a loser, or never received the survivor.")
+    @Test func whenLoserIsNewest_shouldCopyItsLastUserEditDate() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2))
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.lastUserEditDate) == [date(2)])
+    }
+
+    @Test func whenSurvivorStampIsNewer_shouldKeepItsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), title: "survivor", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(2), title: "loser", lastUserEditDate: date(1))
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["survivor"])
+    }
+
+    @Test func whenOnlyLoserIsUnstamped_shouldKeepTheSurvivorsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), title: "survivor", lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), title: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["survivor"])
+    }
+
+    @Test func whenSurvivorIsUnstamped_whenLoserIsStamped_shouldCopyTheLosersTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), title: "survivor"),
+                CopySeed(uuid: try uuid(2), title: "loser", lastUserEditDate: date(1))
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["loser"])
+    }
+
+    @Test func whenNoCopyIsStamped_shouldKeepTheSurvivorsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), title: "survivor"),
+                CopySeed(uuid: try uuid(2), title: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["survivor"])
+    }
+
+    @Test func whenSurvivorIsUnstamped_whenTwoLosersShareTheNewestStamp_shouldCopyTheLowerUUIDsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(3), title: "higher", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(2), title: "lower", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(1), title: "survivor")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["lower"])
+    }
+
+    @Test func whenSurvivorIsUnstamped_whenThreeLosersShareTheNewestStamp_shouldCopyTheLowestUUIDsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(4), title: "highest", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(2), title: "lowest", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(3), title: "middle", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(1), title: "survivor")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["lowest"])
+    }
+}
+
+// MARK: - Relationships
+
+extension DuplicateMonitorTests {
+    @Test func whenWinnerHasNoTag_shouldClearTheSurvivorsTag() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), tagID: "survivor"),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2))
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.tagID) == [nil])
+    }
+
+    @Test func whenWinnerHasATag_shouldPointTheSurvivorAtIt() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), tagID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.tagID) == ["loser"])
+    }
+
+    @Test func whenWinnersAttachmentReplacesTheSurvivors_shouldDeleteThePreviousAttachment() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), attachmentID: "survivor"),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), attachmentID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "AttachmentEntity", id: "survivor") == 0)
+    }
+
+    @Test func whenWinnerHasAnAttachment_shouldMoveItToTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1)),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), attachmentID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.attachmentID) == ["loser"])
+    }
+
+    @Test func whenWinnersTagReplacesTheSurvivors_shouldKeepThePreviousTag() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), tagID: "survivor"),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), tagID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "TagEntity", id: "survivor") == 1)
+    }
+
+    @Test func whenLosersHaveChildren_shouldMoveEveryChildToTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), childIDs: ["survivor"]),
+                CopySeed(uuid: try uuid(2), childIDs: ["second-a", "second-b"]),
+                CopySeed(uuid: try uuid(3), childIDs: ["third"])
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.childIDs) == [["second-a", "second-b", "survivor", "third"]])
+    }
+
+    @Test func whenLoserIsNewest_whenBothCopiesHaveChildren_shouldKeepEveryChildOnTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), childIDs: ["survivor"]),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), childIDs: ["loser"])
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.childIDs) == [["loser", "survivor"]])
+    }
+
+    @Test func whenCopiesShareACascadingGroup_shouldKeepTheGroup() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), groupID: "shared"),
+                CopySeed(uuid: try uuid(2), groupID: "shared")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "GroupEntity", id: "shared") == 1)
+    }
+
+    @Test func whenCopiesShareACascadingGroup_shouldKeepTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), groupID: "shared"),
+                CopySeed(uuid: try uuid(2), groupID: "shared")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.uuid) == [try uuid(1)])
+    }
+
+    @Test func whenWinnersGroupReplacesTheSurvivors_shouldKeepThePreviousGroup() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), lastUserEditDate: date(1), groupID: "survivor"),
+                CopySeed(uuid: try uuid(2), lastUserEditDate: date(2), groupID: "loser")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await countRows(ofEntityNamed: "GroupEntity", id: "survivor") == 1)
+    }
+
+    @Test func whenLoserHasCascadingLabels_shouldMoveEveryLabelToTheSurvivor() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(1), labelIDs: ["survivor"]),
+                CopySeed(uuid: try uuid(2), labelIDs: ["loser"])
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.labelIDs) == [["loser", "survivor"]])
     }
 }
 
@@ -78,8 +328,6 @@ extension DuplicateMonitorTests {
         let unique = try await snapshots(of: "unique")
 
         #expect(unique.count == 1)
-        #expect(unique.first?.mergedUUIDs == [])
-        #expect(unique.first?.copiesWhenMerged == 0)
     }
 
     @Test("A type not listed in syncedManagedObjects is left untouched")
@@ -97,8 +345,86 @@ extension DuplicateMonitorTests {
 extension DuplicateMonitorTests {
     private struct CopySnapshot: Sendable {
         let uuid: UUID?
-        let mergedUUIDs: [UUID]
-        let copiesWhenMerged: Int64
+        let title: String
+        let lastUserEditDate: Date?
+        let tagID: String?
+        let attachmentID: String?
+        let childIDs: [String]
+        let labelIDs: [String]
+    }
+
+    private struct CopySeed: Sendable {
+        let uuid: UUID
+        var title = ""
+        var lastUserEditDate: Date?
+        var tagID: String?
+        var attachmentID: String?
+        var childIDs: [String] = []
+        var groupID: String?
+        var labelIDs: [String] = []
+    }
+
+    private func uuid(_ value: Int) throws -> UUID {
+        try #require(UUID(uuidString: String(format: "00000000-0000-0000-0000-%012d", value)))
+    }
+
+    private func date(_ value: TimeInterval) -> Date {
+        Date(timeIntervalSinceReferenceDate: value)
+    }
+
+    private func insert(_ seeds: [CopySeed], id: String) async throws {
+        try await controller.performInBackground { context in
+            var groupsByID: [String: GroupEntity] = [:]
+
+            for seed in seeds {
+                let copy = SyncedEntity(context: context)
+                copy.id = id
+                copy.uuid = seed.uuid
+                copy.title = seed.title
+                copy.lastUserEditDate = seed.lastUserEditDate
+
+                if let tagID = seed.tagID {
+                    let tag = TagEntity(context: context)
+                    tag.id = tagID
+                    copy.tag = tag
+                }
+
+                if let attachmentID = seed.attachmentID {
+                    let attachment = AttachmentEntity(context: context)
+                    attachment.id = attachmentID
+                    copy.attachment = attachment
+                }
+
+                for childID in seed.childIDs {
+                    let child = ChildEntity(context: context)
+                    child.id = childID
+                    child.parent = copy
+                }
+
+                if let groupID = seed.groupID {
+                    let group = groupsByID[groupID] ?? GroupEntity(context: context)
+                    group.id = groupID
+                    groupsByID[groupID] = group
+                    copy.group = group
+                }
+
+                for labelID in seed.labelIDs {
+                    let label = LabelEntity(context: context)
+                    label.id = labelID
+                    copy.labels.insert(label)
+                }
+            }
+
+            try context.saveIfNeeded()
+        }
+    }
+
+    private func countRows(ofEntityNamed entityName: String, id: String) async throws -> Int {
+        try await controller.performInBackground { context in
+            let request = NSFetchRequest<NSManagedObject>(entityName: entityName)
+            request.predicate = NSPredicate(format: "id == %@", id)
+            return try context.count(for: request)
+        }
     }
 
     private func insertCopies<T: SyncedManagedObject>(of managedObjectType: T.Type, id: String, uuids: [UUID?]) async throws {
@@ -130,8 +456,12 @@ extension DuplicateMonitorTests {
             return try context.fetch(request).map { copy in
                 CopySnapshot(
                     uuid: copy.uuid,
-                    mergedUUIDs: copy.mergedUUIDs.split(separator: ",").compactMap { UUID(uuidString: String($0)) },
-                    copiesWhenMerged: copy.copiesWhenMerged
+                    title: copy.title,
+                    lastUserEditDate: copy.lastUserEditDate,
+                    tagID: copy.tag?.id,
+                    attachmentID: copy.attachment?.id,
+                    childIDs: copy.children.map(\.id).sorted(),
+                    labelIDs: copy.labels.map(\.id).sorted()
                 )
             }
         }

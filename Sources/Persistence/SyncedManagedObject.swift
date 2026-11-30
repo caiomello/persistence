@@ -11,9 +11,15 @@ import CoreData
 /// A managed object synced through CloudKit whose duplicate copies are merged into one.
 ///
 /// Copies arise when the same item is created on two devices before they sync. Copies are grouped
-/// by the entity's attribute named `id`, and the copy with the lowest `uuid` survives, so every
-/// device keeps the same copy. List conforming types in `PersistenceController`'s
-/// `syncedManagedObjects:` to have their duplicates merged.
+/// by the entity's attribute named `id`. The copy with the lowest `uuid` survives, so every device
+/// keeps the same copy. Its attributes and to-one relationships come from the winner: the copy with
+/// the newest `lastUserEditDate`, equal dates resolving to the lowest `uuid`. A copy with no
+/// `lastUserEditDate` never wins, and when no copy has one the survivor keeps its own attributes and
+/// to-one relationships. The to-many destinations of every copy move to the survivor, whatever the
+/// dates. A merge deletes only what one copy owned alone: across a cascading to-one
+/// relationship whose inverse is also to-one, the destination the survivor does not keep. A
+/// destination shared through a to-many inverse is unlinked, never deleted. List conforming types in
+/// `PersistenceController`'s `syncedManagedObjects:` to have their duplicates merged.
 public protocol SyncedManagedObject: NSManagedObject, SendableMetatype {
     associatedtype Identifier: Hashable
 
@@ -24,22 +30,9 @@ public protocol SyncedManagedObject: NSManagedObject, SendableMetatype {
     /// `uuid` is not merged.
     var uuid: UUID? { get }
 
-    /// Folds a duplicate's state into this copy, the survivor.
+    /// When the user last edited this copy, which decides whose state survives a merge.
     ///
-    /// Called once per duplicate, in `uuid` order, before the duplicates are deleted.
-    func merge(_ duplicate: Self)
-
-    /// Called once each time this type is checked for duplicates, after any duplicates are deleted
-    /// and before the context is saved.
-    ///
-    /// - Parameters:
-    ///   - survivors: The copies that merged at least one duplicate. Empty when nothing merged.
-    ///   - context: The context the merge ran in. Must not be saved here.
-    /// - Throws: An error thrown here is logged, and the merge is still saved.
-    static func didMergeDuplicates(_ survivors: [Self], in context: NSManagedObjectContext) throws
-}
-
-public extension SyncedManagedObject {
-    /// Does nothing.
-    static func didMergeDuplicates(_ survivors: [Self], in context: NSManagedObjectContext) throws {}
+    /// Set to `.now` only by user actions, on every row the action writes user state to, whether
+    /// or not the value changes. API refreshes and incidental row creation never set it.
+    var lastUserEditDate: Date? { get }
 }
