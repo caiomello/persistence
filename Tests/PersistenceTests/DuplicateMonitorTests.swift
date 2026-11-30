@@ -142,6 +142,21 @@ extension DuplicateMonitorTests {
 
         #expect(try await snapshots(of: "1").map(\.title) == ["lower"])
     }
+
+    @Test func whenSurvivorIsUnstamped_whenThreeLosersShareTheNewestStamp_shouldCopyTheLowestUUIDsTitle() async throws {
+        try await insert(
+            [
+                CopySeed(uuid: try uuid(4), title: "highest", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(2), title: "lowest", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(3), title: "middle", lastUserEditDate: date(2)),
+                CopySeed(uuid: try uuid(1), title: "survivor")
+            ],
+            id: "1"
+        )
+        try await waitForMerge(of: "1")
+
+        #expect(try await snapshots(of: "1").map(\.title) == ["lowest"])
+    }
 }
 
 // MARK: - Relationships
