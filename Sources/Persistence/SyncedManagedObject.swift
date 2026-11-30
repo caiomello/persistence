@@ -16,7 +16,7 @@ import CoreData
 /// the newest `lastUserEditDate`, equal dates resolving to the lowest `uuid`. A copy with no
 /// `lastUserEditDate` never wins, and when no copy has one the survivor keeps its own attributes and
 /// to-one relationships. The to-many destinations of every copy move to the survivor, whatever the
-/// dates. A merge deletes only what a discarded copy owned alone: across a cascading to-one
+/// dates. A merge deletes only what one copy owned alone: across a cascading to-one
 /// relationship whose inverse is also to-one, the destination the survivor does not keep. A
 /// destination shared through a to-many inverse is unlinked, never deleted. List conforming types in
 /// `PersistenceController`'s `syncedManagedObjects:` to have their duplicates merged.
