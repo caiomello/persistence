@@ -350,7 +350,6 @@ extension DuplicateMonitorTests {
         let tagID: String?
         let attachmentID: String?
         let childIDs: [String]
-        let groupID: String?
         let labelIDs: [String]
     }
 
@@ -462,7 +461,6 @@ extension DuplicateMonitorTests {
                     tagID: copy.tag?.id,
                     attachmentID: copy.attachment?.id,
                     childIDs: copy.children.map(\.id).sorted(),
-                    groupID: copy.group?.id,
                     labelIDs: copy.labels.map(\.id).sorted()
                 )
             }
